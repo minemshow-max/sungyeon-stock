@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>성연 재고찾기</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+/* VOICE: 현장 영업용 업무 도구 — 소호 영업 앱과 같은 계열
+   IDEA: 영업사원 수첩 — 어두운 표지(검색) + 흰 속지(결과)
+   PICTURE: 검색창과 결과 카드가 화면의 주인공
+   COLOUR/TYPE: 잉크 #16181D, 바탕 #F3F4F7, 강조 파랑 #3B5BDB · Noto Sans KR
+   LAYOUT: 폰 1열, 태블릿 최대 820px 가운데 */
+:root{color-scheme:light;--bg:#F3F4F7;--ink:#16181D;--sub:#5A606E;--mute:#5A606E;--line:#E2E4EA;--card:#FFFFFF;--soft:#F3F4F7;--dark:#16181D;--dark2:#22252D;--dline:#343843;--dsub:#B8BDC9;--acc:#3B5BDB;--acc-d:#2B44B0;--acc-s:#E8ECFB;--red:#C92A2A;--red-s:#FFF0F0;--amb:#8A5A00;--amb-s:#FFF4DB;--ok:#1E7B48;--ok-s:#E6F5EC;--pri:#3B5BDB}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR","Apple SD Gothic Neo",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+.top{background:var(--dark);color:#fff;border-radius:0 0 28px 28px;padding:max(16px,env(safe-area-inset-top)) 0 18px}
+.wrap{max-width:820px;margin:0 auto;padding:0 16px}
+main.wrap{padding-bottom:40px}
+.hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:2px 0 12px}
+.ttl{font-size:20px;font-weight:800;letter-spacing:-.4px;line-height:1.25}
+.ttl small{display:block;font-size:12px;font-weight:500;color:var(--dsub);letter-spacing:0}
+.up{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:14px;border:1px solid var(--dline);background:var(--dark2);color:#fff;font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap}
+.up input{display:none}
+#q{display:block;width:100%;min-height:76px;max-height:40vh;padding:12px 14px;border-radius:14px;border:0;background:#fff;color:var(--ink);font-size:20px;line-height:1.35;font-weight:600;outline:none;resize:none;overflow:hidden}
+#q:focus{box-shadow:0 0 0 3px #9DB0F5}
+#q::placeholder{color:#9AA0AC;font-weight:500}
+.btns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px;margin-top:8px}
+.clr{min-height:48px;border-radius:14px;border:1px solid var(--dline);background:var(--dark2);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+.go{min-height:48px;border:0;border-radius:14px;background:var(--acc);color:#fff;font-size:16px;font-weight:800;cursor:pointer}
+.go:active{background:var(--acc-d)}
+.go:disabled{opacity:.45}
+.hint{margin:8px 2px 0;font-size:12px;color:var(--dsub)}
+.opts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:13px;color:var(--dsub)}
+.opts select{min-height:36px;border-radius:12px;border:1px solid var(--dline);background:var(--dark2);color:#fff;padding:0 10px;font-size:14px}
+.opts select.on{border-color:#9DB0F5;color:#C9D4FF;font-weight:700}
+.tog{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--acc);background:var(--acc-s);color:var(--acc-d);font-size:13px;font-weight:800;cursor:pointer}
+.tog.off{border:1px dashed var(--dline);background:var(--dark2);color:var(--dsub)}
+.go:focus-visible,.clr:focus-visible,.up:focus-within,.tog:focus-visible,select:focus-visible,.ctag:focus-visible,.cp:focus-visible,.more:focus-visible,.weird:focus-visible{outline:3px solid #9DB0F5;outline-offset:2px}
+.sum{margin-top:16px;padding:14px 16px;border-radius:20px;background:var(--card);box-shadow:0 1px 2px rgba(22,24,29,.06)}
+.sum .big{font-size:28px;font-weight:800;letter-spacing:-.5px;line-height:1.15}
+.sum .big small{font-size:14px;font-weight:600;margin-left:2px}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.tag{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;background:#EEF0F4;color:var(--sub);font-size:12px;font-weight:700}
+.tag.off{background:none;border:1px dashed var(--line);font-weight:500}
+.near{font-size:12px;color:var(--sub);margin-top:4px}.near b{color:var(--ink)}
+.ctags{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;margin:0 -16px 8px;padding:0 16px 2px;scrollbar-width:none}
+.ctags::-webkit-scrollbar{display:none}
+.ch-lb{flex:none;align-self:center;font-size:11px;font-weight:700;color:var(--sub);white-space:nowrap}
+.ctag{flex:none;height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--sub);font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+.ctag.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.ctag.reset{border-style:dashed;color:var(--acc);border-color:var(--acc)}
+.note{margin-top:10px;padding:10px 14px;border-radius:12px;background:var(--amb-s);color:var(--amb);font-size:13px;font-weight:600}
+.list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.card{background:var(--card);border-radius:20px;padding:14px 16px;box-shadow:0 1px 2px rgba(22,24,29,.06);border:1px solid transparent}
+.card.hq{border-color:#C9D4F7;background:#FBFCFF}
+.ch{display:flex;align-items:flex-start;gap:10px}
+.rk{flex:none;width:30px;height:30px;border-radius:50%;background:#EEF0F4;display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--sub)}
+.card:first-child .rk{background:var(--acc);color:#fff}
+.nm{flex:1;font-size:19px;font-weight:800;line-height:1.25;word-break:keep-all}
+.nm small{display:block;font-size:12px;font-weight:500;color:var(--sub);word-break:break-all}
+.cnt{flex:none;font-size:28px;font-weight:800;color:var(--ink);line-height:1;text-align:right}
+.cnt small{font-size:14px;font-weight:700}
+.where{display:flex;flex-wrap:wrap;gap:4px 10px;margin:6px 0 0 40px;font-size:14px;color:var(--sub)}
+.dist{font-weight:800;color:var(--ok);white-space:nowrap}
+.dist.far{color:var(--sub)}
+.info{margin:8px 0 0 40px;display:grid;gap:4px;font-size:14px}
+.info .k{display:inline-block;width:3.2em;color:var(--sub)}
+.info a{color:var(--acc);font-weight:700;text-decoration:none;white-space:nowrap}
+.info a.tel{font-size:15px;text-decoration:underline;text-underline-offset:3px}
+.cp{min-height:30px;padding:0 10px;margin-left:6px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--acc);font-size:13px;font-weight:700;cursor:pointer}
+.units{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0 40px}
+.u{padding:5px 10px;border-radius:10px;background:var(--soft);font-size:13px;line-height:1.35}
+.u b{font-weight:700}
+.u .sn{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--sub)}
+.u .ago{color:var(--sub);font-size:12px}
+.u.warn{background:var(--red-s);outline:1.5px solid var(--red)}
+.hist{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:6px;background:var(--red);color:#fff;font-size:12px;font-weight:800;vertical-align:1px}
+.hist.big{display:block;margin:6px 0 0;text-align:center}
+.dp{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:6px;background:var(--amb-s);color:var(--amb);font-size:12px;font-weight:800;vertical-align:1px}
+.more{margin:8px 0 0 40px;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:none;font-size:13px;font-weight:700;color:var(--acc);cursor:pointer}
+.empty{margin-top:16px;padding:28px 20px;border-radius:20px;background:var(--card);text-align:center;box-shadow:0 1px 2px rgba(22,24,29,.06)}
+.empty h2{margin:0 0 6px;font-size:20px}
+.empty p{margin:0 auto 16px;max-width:30em;color:var(--sub);font-size:14px}
+.empty .up{min-height:52px;padding:0 22px;background:var(--acc);border-color:var(--acc);font-size:16px}
+.weird{margin-top:12px;min-height:40px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--red);font-size:13px;font-weight:700;cursor:pointer}
+.foot{margin-top:22px;font-size:12px;color:var(--sub);text-align:center}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:90vw;padding:10px 18px;border-radius:999px;background:var(--ink);color:#fff;font-size:14px;z-index:30;text-align:center}
+#sheet{position:fixed;inset:0;z-index:20;background:rgba(22,24,29,.5);display:flex;align-items:flex-end;justify-content:center}
+.sh-box{width:100%;max-width:640px;background:var(--card);border-radius:24px 24px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+.sh-box h3{margin:0 0 6px;font-size:19px}
+.sh-q{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:var(--soft);font-weight:700}
+.sh-l{display:block;font-size:13px;font-weight:700;color:var(--sub);margin-bottom:6px}
+#rx{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:16px;resize:none;outline:none}
+#rx:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-s)}
+.sh-box .clr{background:var(--card);color:var(--ink);border-color:var(--line)}
+.sh-s{margin:8px 0 0;font-size:13px;color:var(--sub);min-height:1em}
+@media(max-width:600px){.where,.info,.units,.more{margin-left:0}}
+@media(min-width:800px){.wrap{padding:0 24px}.ctags{margin:0 -16px 8px}}
+</style>
+</head>
+<body>
+<div class="top"><div class="wrap">
+  <div class="hdr">
+    <div class="ttl">성연 재고찾기<small id="meta">재고 파일을 올려주세요</small></div>
+    <label class="up" id="upTop" hidden>파일 교체<input type="file" accept=".xls,.xlsx" id="f1"></label>
+  </div>
+  <div class="searchbox">
+    <form id="frm">
+      <textarea id="q" rows="2" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="예: 971 라벤더 부천&#10;176 제이디 근처" aria-label="찾을 재고"></textarea>
+      <div class="btns"><button type="button" class="clr" id="clr">지우기</button><button class="go" id="go" type="submit" disabled>찾기</button></div>
+    </form>
+    <p class="hint">말로 찾으려면 키보드의 마이크 버튼을 누르고 말하세요. 모델·용량·색상·지역 순서는 상관없어요.</p>
+    <div class="opts"><label for="rep">담당</label><select id="rep"><option value="">전체 담당</option></select><button type="button" class="tog" id="hqT" aria-pressed="true">본점 재고 포함</button></div>
+  </div>
+</div></div>
+<main class="wrap">
+  <div id="out"></div>
+  <div id="toast" hidden></div>
+  <div id="sheet" hidden><div class="sh-box" role="dialog" aria-labelledby="sh-t">
+    <h3 id="sh-t">결과가 이상해요</h3>
+    <p class="sh-q" id="sh-q"></p>
+    <label for="rx" class="sh-l">원래 원했던 결과를 한 줄로 적어주세요</label>
+    <textarea id="rx" rows="3" placeholder="예: 휴대폰성지루카양천목동 재고만 보고 싶었음"></textarea>
+    <div class="btns"><button type="button" class="clr" id="sh-x">취소</button><button type="button" class="go" id="sh-ok">저장</button></div>
+    <p class="sh-s" id="sh-s"></p>
+  </div></div>
+  <p class="foot">거리는 매장 주소의 시·구·동 중심점 사이 직선거리라 대략적인 값이에요. 올린 재고 파일은 이 폰의 브라우저 안에만 저장되고 다른 곳으로 보내지지 않아요.</p>
+</main>
+<script>
+/* ===== 성연 재고찾기: 데이터 해석 · 질의 해석 · 거리 계산 ===== */
+const HQ = {name:'성연 본점 (영등포)', lat:37.5264, lng:126.8962};
+
+/* 모델: r = 코드 정규식, n = 표시명, k = 검색어(공백 없이 소문자) */
+const MODELS = [
+  {r:/^SM-S948/,n:'S26 울트라',k:['s26울트라','s26울','26울트라','울트라','s948']},
+  {r:/^SM-S947/,n:'S26+',k:['s26플러스','s26+','26플러스','s26플','s947']},
+  {r:/^SM-S942/,n:'S26',k:['s26','s942']},
+  {r:/^SM-S741/,n:'S26 FE',k:['s26fe','26fe','s741']},
+  {r:/^SM-S938/,n:'S25 울트라',k:['s25울트라','s25울','25울트라','s938']},
+  {r:/^SM-S937/,n:'S25 엣지',k:['s25엣지','25엣지','엣지','s937']},
+  {r:/^SM-S936/,n:'S25+',k:['s25플러스','s25+','25플러스','s936']},
+  {r:/^SM-S931/,n:'S25',k:['s25','s931']},
+  {r:/^SM-F976/,n:'폴드8 울트라',k:['폴드8울트라','폴드울트라','폴드8울','f976']},
+  {r:/^SM-F971/,n:'폴드8',k:['폴드8','폴드','f971']},
+  {r:/^SM-F956/,n:'폴드6',k:['폴드6','f956']},
+  {r:/^SM-F776/,n:'플립8',k:['플립8','플립','f776']},
+  {r:/^SM-A176/,n:'A17 5G',k:['a17','a175g','a176']},
+  {r:/^SM-A175/,n:'무너폰2 (A17 LTE)',k:['무너폰2','a17lte','a175']},
+  {r:/^SM-A165/,n:'무너폰 (A16)',k:['무너폰','a16','a165']},
+  {r:/^SM-L3[45]5/,n:'워치9',g:1,k:['워치9','갤럭시워치']},
+  {r:/^SM-L345/,n:'워치9 40mm',k:['워치940','워치9-40','l345']},
+  {r:/^SM-L355/,n:'워치9 44mm',k:['워치944','워치9-44','l355']},
+  {r:/^SM-L7[01]5/,n:'워치 울트라',g:1,k:['워치울트라','울트라워치']},
+  {r:/^SM-L715/,n:'워치 울트라2',k:['워치울트라2','l715']},
+  {r:/^SM-L705/,n:'워치 울트라 (2025)',k:['워치울트라2025','l705']},
+  {r:/^SM-X2[13]6/,n:'갤럭시탭',g:1,k:['갤럭시탭','탭']},
+  {r:/^SM-X236/,n:'탭 A11+ 5G',k:['탭a11','a11','x236']},
+  {r:/^SM-X216/,n:'탭 A9+ 5G',k:['탭a9','a9','x216']},
+  {r:/^AT-M140/,n:'스타일폴더2',k:['스타일폴더','폴더폰','미브','m140']},
+  {r:/^UAWSE3/,n:'애플워치 SE3',k:['애플워치','se3']},
+  {r:/^UIP17PM/,n:'아이폰17 프로맥스',k:['iphone17promax','iphone17프로맥스','아이폰17프로맥스','17프로맥스','17프맥','17pm','17promax']},
+  {r:/^UIP17PR/,n:'아이폰17 프로',k:['iphone17pro','iphone17프로','아이폰17프로','17프로','17pro','17pr']},
+  {r:/^UIP17-/,n:'아이폰17',k:['아이폰17','iphone17','ip17']},
+  {r:/^UIP18PM/,n:'아이폰18 프로맥스',k:['iphone18promax','iphone18프로맥스','아이폰18프로맥스','18프로맥스','18프맥','18pm','18promax']},
+  {r:/^UIP18PR/,n:'아이폰18 프로',k:['iphone18pro','iphone18프로','아이폰18프로','18프로','18pro','18pr']},
+  {r:/^UIP18/,n:'아이폰18',g:1,k:['아이폰18','iphone18']},
+  {r:/^UIPD/,n:'아이폰 듀오',k:['아이폰듀오','듀오','uipd']},
+  {r:/^UIP/,n:'아이폰',g:1,k:['아이폰','iphone']},
+];
+function modelName(code){
+  // 가장 구체적인 이름: 정규식이 맞는 항목 중 문자열 길이가 가장 긴 패턴
+  let best=null;
+  for(const m of MODELS){ if(!m.g && m.r.test(code)){ const s=m.r.source.length; if(!best||s>best.s) best={n:m.n,s}; } }
+  let n = best?best.n:code;
+  const st = storageOf(code); if(st) n += ' '+(st==='1T'?'1TB':st+'GB');
+  if(/-NP$/.test(code)) n += ' 뉴';
+  return n;
+}
+function storageOf(code){ const m=code.match(/[_-](128|256|512|1T)G?(?![0-9])/); return m?m[1]:''; }
+
+/* 장소: k = 주소 토큰(모두 일치해야 함), a = 질의 별칭, adm = 행정구역 여부 */
+const P = (n,lat,lng,k,a,adm)=>({n,lat,lng,k,a:a||[],adm:!!adm});
+const SEOUL = [['종로구',37.5730,126.9794],['중구',37.5641,126.9979],['용산구',37.5326,126.9905],['성동구',37.5634,127.0369],['광진구',37.5385,127.0823],['동대문구',37.5744,127.0396],['중랑구',37.6063,127.0927],['성북구',37.5894,127.0167],['강북구',37.6397,127.0256],['도봉구',37.6688,127.0471],['노원구',37.6542,127.0568],['은평구',37.6027,126.9291],['서대문구',37.5791,126.9368],['마포구',37.5663,126.9019],['양천구',37.5170,126.8665],['강서구',37.5509,126.8495],['구로구',37.4954,126.8874],['금천구',37.4569,126.8955],['영등포구',37.5264,126.8962],['동작구',37.5124,126.9393],['관악구',37.4784,126.9516],['서초구',37.4837,127.0324],['강남구',37.5172,127.0473],['송파구',37.5145,127.1059],['강동구',37.5301,127.1238]];
+const INCHEON = [['중구',37.4738,126.6216],['동구',37.4739,126.6432],['제물포구',37.4740,126.6300],['영종구',37.4920,126.4930],['검단구',37.5950,126.6600],['서해구',37.5300,126.6700],['미추홀구',37.4635,126.6505],['연수구',37.4101,126.6783],['남동구',37.4473,126.7314],['부평구',37.5070,126.7219],['계양구',37.5372,126.7377],['서구',37.5455,126.6760],['강화군',37.7470,126.4880]];
+const PLACES = [
+  ...SEOUL.map(([g,y,x])=>P('서울 '+g,y,x,['서울',g],g.length>2?[g,g.replace(/구$/,'')]:[g],true)),
+  ...INCHEON.map(([g,y,x])=>P('인천 '+g,y,x,['인천',g],g.length>2?['인천'+g,g,g.replace(/[구군]$/,'')]:['인천'+g],true)),
+  P('인천',37.4563,126.7052,['인천'],['인천'],true),
+  P('서울',37.5665,126.9780,['서울'],[],true),
+  // 서울 동네·역
+  P('신도림',37.5088,126.8913,null,['신도림']), P('영등포역',37.5155,126.9076,null,['영등포역','영등포시장']),
+  P('여의도',37.5219,126.9245,null,['여의도']), P('문래',37.5179,126.8947,null,['문래']),
+  P('대림',37.4932,126.8958,null,['대림']), P('구로디지털단지',37.4852,126.9015,null,['구로디지털','구디']),
+  P('가산',37.4816,126.8826,null,['가산','가디']), P('신림',37.4842,126.9297,null,['신림']),
+  P('사당',37.4765,126.9816,null,['사당']), P('강변',37.5351,127.0946,null,['강변','테크노마트']),
+  P('건대입구',37.5404,127.0692,null,['건대','건대입구']), P('자양동',37.5347,127.0820,null,['자양']),
+  P('구의동',37.5372,127.0858,null,['구의']), P('천호',37.5387,127.1236,null,['천호']),
+  P('잠실',37.5133,127.1001,null,['잠실']), P('강남역',37.4979,127.0276,null,['강남역']),
+  P('홍대',37.5572,126.9245,null,['홍대','합정']), P('신촌',37.5551,126.9368,null,['신촌']),
+  P('목동',37.5264,126.8750,null,['목동']), P('화곡',37.5415,126.8404,null,['화곡']),
+  P('마곡',37.5602,126.8254,null,['마곡','발산']), P('상봉',37.5966,127.0853,null,['상봉','망우']),
+  P('돈암',37.5925,127.0135,null,['돈암','성신여대']), P('미아',37.6131,127.0300,null,['미아']),
+  P('수유',37.6380,127.0257,null,['수유']), P('왕십리',37.5612,127.0371,null,['왕십리']),
+  P('노원역',37.6559,127.0618,null,['노원역','상계']), P('연신내',37.6190,126.9210,null,['연신내','불광','응암']),
+  P('고척',37.4990,126.8580,null,['고척','개봉']), P('면목',37.5880,127.0870,null,['면목']),
+  P('고덕',37.5550,127.1540,null,['고덕']), P('천안',36.8151,127.1139,null,['천안']),
+  // 경기 시·구
+  P('부천',37.5035,126.7660,['부천시'],['부천'],true),
+  P('부천 원미구',37.5050,126.7825,['원미구'],['원미'],true), P('부천 소사구',37.4826,126.7956,['소사구'],['소사'],true),
+  P('부천 오정구',37.5280,126.7949,['오정구'],['오정'],true),
+  P('부천 상동',37.5056,126.7530,['부천시','상동'],['상동']), P('부천 중동',37.5030,126.7640,['부천시','중동'],['중동']),
+  P('부천 심곡',37.4878,126.7820,null,['심곡']), P('부천 옥길',37.4720,126.8180,null,['옥길','범박']),
+  P('광명',37.4786,126.8646,['광명시'],['광명','철산'],true),
+  P('안양',37.3943,126.9568,['안양시'],['안양'],true),
+  P('안양 만안구',37.3864,126.9323,['만안구'],['만안','안양역'],true), P('안양 동안구',37.3925,126.9516,['동안구'],['동안','평촌','범계'],true),
+  P('안양 석수',37.4135,126.9100,null,['석수']), P('안양 박달',37.3970,126.9100,null,['박달']),
+  P('군포',37.3616,126.9352,['군포시'],['군포'],true), P('산본',37.3584,126.9330,null,['산본']),
+  P('군포 당정',37.3440,126.9480,null,['당정']), P('부곡',37.3196,126.9550,null,['부곡']),
+  P('의왕',37.3447,126.9683,['의왕시'],['의왕'],true), P('과천',37.4292,126.9876,['과천시'],['과천'],true),
+  P('시흥',37.3800,126.8030,['시흥시'],['시흥'],true), P('시흥 정왕',37.3478,126.7404,null,['정왕']),
+  P('시흥 배곧',37.3700,126.7280,null,['배곧']), P('오이도',37.3450,126.6880,null,['오이도']),
+  P('시흥 월곶',37.3900,126.7400,null,['월곶']), P('시흥 은계',37.4400,126.8000,null,['은계','대야']),
+  P('시흥 신천',37.4395,126.7860,null,['신천']), P('시흥 거모',37.3500,126.7600,null,['거모']),
+  P('안산',37.3219,126.8309,['안산시'],['안산'],true),
+  P('안산 단원구',37.3188,126.8115,['단원구'],['단원','고잔'],true), P('안산 상록구',37.3008,126.8467,['상록구'],['상록','본오'],true),
+  P('안산 원곡',37.3310,126.7960,null,['원곡','다문화거리']), P('안산 중앙동',37.3166,126.8380,null,['안산중앙']),
+  P('수원',37.2636,127.0286,['수원시'],['수원'],true),
+  P('수원 장안구',37.3040,127.0102,['장안구'],['장안'],true), P('수원 권선구',37.2577,126.9718,['권선구'],['권선'],true),
+  P('수원 팔달구',37.2826,127.0198,['팔달구'],['팔달','인계동'],true), P('수원 영통구',37.2596,127.0466,['영통구'],['영통','광교'],true),
+  P('수원 율전',37.2970,126.9710,null,['율전','성대']),
+  P('성남',37.4200,127.1265,['성남시'],['성남'],true),
+  P('성남 수정구',37.4504,127.1458,['수정구'],['수정','신흥'],true), P('성남 중원구',37.4306,127.1376,['중원구'],['중원','모란'],true),
+  P('성남 분당구',37.3827,127.1189,['분당구'],['분당','서현','야탑'],true), P('판교',37.3947,127.1112,null,['판교']),
+  P('용인',37.2411,127.1776,['용인시'],['용인'],true),
+  P('용인 수지구',37.3220,127.0975,['수지구'],['수지','죽전'],true), P('용인 기흥구',37.2803,127.1147,['기흥구'],['기흥','구갈'],true),
+  P('용인 처인구',37.2340,127.2010,['처인구'],['처인'],true),
+  P('화성',37.1995,126.8311,['화성시'],['화성'],true),
+  P('화성 동탄',37.2010,127.0740,['동탄구'],['동탄','산척'],true), P('화성 병점',37.2070,127.0330,['병점구'],['병점'],true),
+  P('화성 효행(봉담)',37.2170,126.9500,['효행구'],['효행','봉담'],true), P('화성 만세구',37.1500,126.8800,['만세구'],['만세'],true),
+  P('화성 향남',37.1310,126.9160,['향남읍'],['향남']), P('화성 남양',37.2100,126.8210,['남양읍'],['남양']),
+  P('오산',37.1498,127.0772,['오산시'],['오산'],true), P('평택',36.9921,127.1129,['평택시'],['평택'],true),
+  P('경기 광주',37.4294,127.2550,['광주시'],['경기광주','광주'],true), P('광주 경안',37.4130,127.2570,['광주시','경안동'],['경안']),
+  P('광주 오포',37.3700,127.2300,['오포읍'],['오포']), P('광주 능평',37.3590,127.1950,null,['능평']),
+  P('곤지암',37.3510,127.3460,['곤지암읍'],['곤지암']), P('퇴촌',37.4540,127.3020,['퇴촌면'],['퇴촌']),
+  P('하남',37.5393,127.2149,['하남시'],['하남'],true), P('하남 미사',37.5630,127.1930,null,['미사']),
+  P('남양주',37.6360,127.2165,['남양주시'],['남양주'],true), P('남양주 평내',37.6530,127.2400,null,['평내','호평']),
+  P('남양주 다산',37.6200,127.1530,null,['다산']), P('구리',37.5943,127.1296,['구리시'],['구리'],true),
+  P('의정부',37.7381,127.0337,['의정부시'],['의정부'],true), P('양주',37.7853,127.0458,['양주시'],['양주'],true),
+  P('고양',37.6584,126.8320,['고양시'],['고양'],true),
+  P('고양 덕양구',37.6375,126.8320,['덕양구'],['덕양','화정','행신'],true),
+  P('일산 동구',37.6585,126.7750,['일산동구'],['일산동구','일산','마두','백석'],true),
+  P('일산 서구',37.6750,126.7510,['일산서구'],['일산서구','주엽','대화','탄현'],true),
+  P('파주',37.7599,126.7802,['파주시'],['파주','금촌'],true), P('파주 조리(봉일천)',37.7450,126.8190,['조리읍'],['봉일천','조리']),
+  P('파주 문산',37.8550,126.7850,['문산읍'],['문산']), P('파주 운정',37.7150,126.7470,null,['운정','교하']),
+  P('파주 광탄',37.7770,126.8520,['광탄면'],['광탄']), P('파주 탄현',37.7640,126.7000,['탄현면'],[]),
+  P('파주읍',37.8280,126.8180,['파주읍'],['파주읍']),
+  P('김포',37.6152,126.7156,['김포시'],['김포'],true), P('김포 양촌',37.6400,126.6200,['양촌읍'],['양촌','구래']),
+  P('이천',37.2720,127.4350,['이천시'],['이천'],true), P('장호원',37.1170,127.6330,['장호원읍'],['장호원']),
+  P('포천',37.8949,127.2003,['포천시'],['포천'],true), P('동두천',37.9036,127.0606,['동두천시'],['동두천'],true),
+  P('안성',37.0080,127.2797,['안성시'],['안성'],true),
+  // 인천 동네
+  P('인천 주안',37.4650,126.6800,null,['주안']), P('인천 구월',37.4480,126.7050,null,['구월']),
+  P('송도',37.3830,126.6560,null,['송도']), P('검단',37.5950,126.6600,null,['검단']),
+  P('인천 효성동',37.5300,126.7280,null,['효성']), P('부평역',37.4895,126.7245,null,['부평역']),
+  // 본점
+  P('성연 본점(영등포)',HQ.lat,HQ.lng,null,['본점','성연','사무실']),
+];
+const ADM = PLACES.filter(p=>p.k);
+
+function norm(s){ return String(s||'').toLowerCase().replace(/\s+/g,''); }
+function km(a,b){ const R=6371,r=Math.PI/180; const dl=(b.lat-a.lat)*r, dg=(b.lng-a.lng)*r;
+  const h=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dg/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+
+function placeFromAddress(addr){
+  const t = String(addr||'').replace(/[(),]/g,' ').split(/\s+/).filter(Boolean);
+  const set = new Set(t);
+  let best=null;
+  for(const p of ADM){ if(p.k.every(x=>set.has(x))){ const s=p.k.length*10+(p.n.includes(' ')?3:0)+(p.adm?0:5); if(!best||s>best.s) best={p,s}; } }
+  if(best && (best.p.n==='서울'||best.p.n==='인천')){
+    // 구 이름 오타 보정 (예: 양청구 → 양천구)
+    const top=best.p.n;
+    for(const tk of t){ if(!/구$/.test(tk)) continue;
+      for(const p of ADM){ if(!p.k||p.k[0]!==top||p.k.length!==2) continue; const g=p.k[1];
+        if(g.length===tk.length){ let diff=0; for(let i=0;i<g.length;i++) if(g[i]!==tk[i]) diff++; if(diff===1) return p; } } }
+  }
+  return best?best.p:null;
+}
+function placeFromText(text){
+  const q = norm(text); let best=null;
+  for(const p of PLACES) for(const a of p.a){ const an=norm(a); if(an.length>=2 && q.includes(an) && (!best||an.length>best.l)) best={p,l:an.length,a:an}; }
+  return best;
+}
+function landmarkIn(text,near){
+  const q=norm(text); let best=null;
+  for(const p of PLACES){ if(p.adm||p.n.startsWith('성연')) continue;
+    for(const a of p.a){ const an=norm(a); if(an.length>=2 && q.includes(an) && km(p,near)<7 && (!best||an.length>best.l)) best={p,l:an.length}; } }
+  return best?best.p:null;
+}
+function shortName(n){ return String(n||'').replace(/P\d{3,}.*$/,'').replace(/-[가-힣]{1,4}$/,'') || n; }
+
+/* 엑셀 workbook → 데이터 */
+function findSheet(wb,name,must){
+  const hdr=ws=>(XLSX.utils.sheet_to_json(ws,{header:1,defval:''})[0]||[]).map(x=>String(x).trim());
+  if(wb.Sheets[name] && must.every(m=>hdr(wb.Sheets[name]).includes(m))) return wb.Sheets[name];
+  for(const sn of wb.SheetNames){ const r=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''})[0]||[]; if(must.every(m=>r.includes(m))) return wb.Sheets[sn]; }
+  return null;
+}
+function rows(ws){ return ws?XLSX.utils.sheet_to_json(ws,{defval:'',raw:false}):[]; }
+function pickInventorySheet(wb,prev){
+  // 재고 형식(모델명·일련번호·출고처) 시트가 여러 개면 가장 최신 것을 고름
+  const cands=[];
+  for(const sn of wb.SheetNames){
+    const rs=rows(wb.Sheets[sn]); if(!rs.length||!('모델명' in rs[0])||!('일련번호' in rs[0])) continue;
+    let max='',cnt=0; for(const r of rs){ const d=String(r['출고일']||''); if(d>max){max=d;cnt=1;} else if(d===max&&d) cnt++; }
+    const sig=new Set(rs.map(r=>String(r['일련번호']).trim()));
+    let same=false; if(prev&&prev.size===sig.size){ same=true; for(const x of sig) if(!prev.has(x)){same=false;break;} }
+    cands.push({sn,rs,max,cnt,same});
+  }
+  if(!cands.length) return null;
+  cands.sort((a,b)=>(a.same-b.same)||b.max.localeCompare(a.max)||(b.cnt-a.cnt)||((b.sn==='재고')-(a.sn==='재고')));
+  return cands[0];
+}
+function buildData(wb,fileName,prev){
+  const pick=pickInventorySheet(wb,prev);
+  const inv = pick?pick.rs:[];
+  if(!inv.length || !('모델명' in inv[0])) throw new Error('재고 시트(모델명·색상·일련번호 열)를 찾지 못했어요.');
+  const shops={}, staff={};
+  for(const r of rows(findSheet(wb,'판매점주소',['애칭명','주소']))){ const n=String(r['애칭명']).trim(); if(n) shops[n]={tel:r['전화']||'',hp:r['휴대폰']||'',addr:r['주소']||'',rep:r['담당']||''}; }
+  for(const r of rows(findSheet(wb,'연락처',['담당','연락처']))){ const n=String(r['담당']).trim(); if(n) staff[n]=r['연락처']||''; }
+  const items = inv.map(r=>({m:String(r['모델명']).trim(),c:String(r['색상']).trim(),s:String(r['일련번호']).trim(),st:String(r['상태']).trim(),
+    rep:String(r['담당']).trim(),o:String(r['출고처']).trim(),src:String(r['입고처']||'').trim(),d:String(r['출고일']).trim()})).filter(x=>x.m);
+  return {file:fileName||'',at:Date.now(),items,shops,staff,invSheet:pick?pick.sn:''};
+}
+
+/* 매장 위치 결정 */
+function prepare(data){
+  const loc={}; const repPts={};
+  const placeOf = o=>{
+    if(loc[o]!==undefined) return loc[o];
+    let p=null, how='';
+    const sh=data.shops[o];
+    if(sh){ p=placeFromAddress(sh.addr); how='주소';
+      if(p && (p.n==='서울'||p.n==='인천')){ const t=placeFromText(o.replace(/P\d.*$/,'')+' '+sh.addr); if(t && !t.p.n.startsWith('성연')) p=t.p; }
+      if(p){ const t=landmarkIn(o.replace(/P\d.*$/,'')+' '+sh.addr,p); if(t) p=t; } }
+    if(!p){ const t=placeFromText(o.replace(/P\d.*$/,'').replace(/사무실|본점/g,' ')); if(t && !t.p.n.startsWith('성연')){p=t.p; how='이름';} }
+    return loc[o]= p?{p,how}:null;
+  };
+  for(const it of data.items){
+    if(!it.o){ it.kind='hq'; continue; }
+    if(/차량재고/.test(it.o)){ it.kind='car'; continue; }
+    it.kind='shop'; const l=placeOf(it.o);
+    if(l){ (repPts[it.rep]=repPts[it.rep]||[]).push(l.p); }
+  }
+  const carLoc={};
+  for(const rep in repPts){ const cnt=new Map(); for(const p of repPts[rep]) cnt.set(p,(cnt.get(p)||0)+1);
+    let top=null,tc=0; for(const [p,c] of cnt) if(c>tc){tc=c;top=p;}
+    if(top) carLoc[rep]={lat:top.lat,lng:top.lng,n:top.n}; }
+  const repOf={}; for(const it of data.items) if(it.o && !repOf[it.o]) repOf[it.o]=it.rep;
+  const shopIdx=[]; const seen=new Set();
+  for(const n of [...Object.keys(data.shops),...data.items.map(i=>i.o)]){ if(!n||seen.has(n)||/차량재고/.test(n)) continue; seen.add(n);
+    const full=norm(shortName(n)); const core=norm(shortName(n).replace(/^\([^)]*\)/,'').replace(/^s\d+/i,''));
+    if(core.length>=2) shopIdx.push({n,full,core,txt:norm(n+' '+((data.shops[n]||{}).addr||'')),rep:repOf[n]||((data.shops[n]||{}).rep)||''}); }
+  const colors=[...new Set(data.items.map(i=>i.c).filter(Boolean))].sort((a,b)=>norm(b).length-norm(a).length);
+  return {loc:placeOf,carLoc,colors,shopIdx};
+}
+
+const COLOR_ALIAS = [['흰색','화이트'],['하얀','화이트'],['흰','화이트'],['white','화이트'],['검정색','블랙'],['검정','블랙'],['검은','블랙'],['black','블랙'],
+  ['회색','그레이'],['은색','실버'],['분홍','핑크'],['파란','블루'],['파랑','블루'],['하늘','스카이블루'],['보라','바이올렛'],['주황','오렌지'],['초록','그린'],['녹색','그린'],['빨강','버건디'],['남색','네이비']];
+const COLOR_GENERIC = ['화이트','블랙','블루','그레이','실버','핑크','바이올렛','그린','오렌지','네이비','크림','라벤더','민트','티타늄','쉐도우'];
+
+function parseQuery(text,ctx){
+  text=String(text)
+    .replace(/(\d)10\s*이\s*기가/g,'$112기가').replace(/(\d)50\s*육\s*기가/g,'$156기가').replace(/(\d)20\s*팔\s*기가/g,'$128기가')
+    .replace(/일\s*테라/g,'1테라');
+  const F={dpOnly:false,noDp:false,request:false,histOnly:false,noHist:false,noHq:false,carOnly:false,noCar:false,sortOld:false,regionOnly:false,rep:''};
+  const NEG='(빼고|제외|말고|없이|빼줘|빼)';
+  text=text.replace(new RegExp('이력\\s*(폰|재고)?\\s*'+NEG),()=>{F.noHist=true;return ' ';});
+  if(!F.noHist) text=text.replace(/이력\s*(폰|재고)?\s*(만)?/,m=>{F.histOnly=true;return ' ';});
+  text=text.replace(new RegExp('dp\\s*(폰|재고)?\\s*'+NEG,'i'),()=>{F.noDp=true;return ' ';});
+  if(!F.noDp) text=text.replace(/dp\s*(폰|재고)?\s*(만)?/i,()=>{F.dpOnly=true;return ' ';});
+  if(/요청/.test(text)){ F.request=true; text=text.replace(/요청/g,' '); }
+  text=text.replace(new RegExp('(본점|사무실|성연)\\s*(재고|보유)?\\s*'+NEG),()=>{F.noHq=true;return ' ';});
+  text=text.replace(new RegExp('차량\\s*(재고)?\\s*'+NEG),()=>{F.noCar=true;return ' ';});
+  if(!F.noCar) text=text.replace(/차량\s*(재고)?\s*(만)?/,()=>{F.carOnly=true;return ' ';});
+  text=text.replace(/(출고\s*)?(오래된|오래|옛날)\s*(순|거|것|재고|순서)?(으로|대로)?/,()=>{F.sortOld=true;return ' ';});
+  text=text.replace(/출고\s*순/,()=>{F.sortOld=true;return ' ';});
+  text=text.replace(/(내|나의|제)\s*(거래처|담당|꺼|매장|재고|보유)/,()=>{F.rep=ctx.me||'이민석';return ' ';});
+  if(!F.rep && ctx.staffNames){ for(const n of ctx.staffNames){ if(n.length<3) continue; const g=n.slice(1);
+      const re=new RegExp('('+n+'|'+g+')\\s*(님)?\\s*(거래처|담당|꺼|매장|쪽|재고|보유)');
+      if(re.test(text)){ F.rep=n; text=text.replace(re,' '); break; } } }
+  text=text.replace(/(지역\s*)?(안에서만|안에서|안에만|에서만|안쪽|내에서|지역만|지역\s*안|에만)/g,()=>{F.regionOnly=true;return ' ';});
+  text=text.replace(/([가-힣]{1,4}[구시동])만(?=\s|$)/g,(m,a)=>{F.regionOnly=true;return a;});
+  const serialMode=/(일련\s*번호|시리얼|끝\s*\d?\s*자리|번호\s*끝)/.test(text);
+  if(serialMode) text=text.replace(/(일련\s*번호|시리얼|끝\s*\d?\s*자리|번호\s*끝)/g,' ').replace(/(\d)\s+(?=\d)/g,'$1');
+  let q = norm(String(text).replace(/(\d)\s+(?=\d)/g,'$1|')).replace(/＋/g,'+');
+  const out={...F,models:[],serials:[],shopChoices:[],shops:null,hqOnly:!F.noHq&&/(본점|사무실|성연)/.test(text)&&!/(근처|가까운|주변|인근|근방|가까이|기준)/.test(text),shop:null,shopAlt:[],raw:text,model:null,np:0,storage:'',colors:null,colorLabel:'',place:null,rep:''};
+  // 매장명 (가장 먼저: 매장명 안의 숫자·지역명이 다른 조건으로 읽히지 않게)
+  if(ctx.shopIdx){
+    let hit=null;
+    for(const sh of ctx.shopIdx){ for(const k of [sh.full,sh.core]){ if(k.length>=3 && q.includes(k) && (!hit||k.length>hit.k.length)) hit={sh,k}; } }
+    if(!hit){ // 앞부분만 말한 경우 (예: 제이디, 우동폰)
+      const STOP=/^(찾아줘|찾아|재고|근처|가까운|가까운거|주변|어디|있어|있는|색상|기가|매장|알려|알려줘|보유|본점|전체|보여줘|보여|모두|다|좀|있는거|뭐|뭐있어|목록|리스트|사무실|차량|이력|출고|오래된|프로|맥스|프맥|울트라|플러스|엣지|갤럭시|아이폰|폴드|플립|워치|태블릿|pro|max|plus|ultra|iphone|galaxy|테라|화이트|블랙|그레이|실버|블루|핑크|라벤더|크림|민트)$/;
+      const toks=String(text).toLowerCase().split(/\s+/).map(t=>t.replace(/(근처|가까운|주변|쪽|매장)$/,'').replace(/(에서|에|의|꺼|거|껄|것)$/,'')).filter(t=>t.length>=2 && /[가-힣a-z]/.test(t) && !/^[\d|]+$/.test(t) && !STOP.test(t) && !PLACES.some(p=>p.a.some(a=>norm(a)===t)) && !MODELS.some(m=>m.k.some(k=>t===k||(t.startsWith(k)&&/\D/.test(k)))) && !COLOR_GENERIC.some(g=>t.includes(g)) && !COLOR_ALIAS.some(([a])=>t.includes(a)));
+      const ME=ctx.me||'이민석';
+      const find=t=>{ let c=ctx.shopIdx.filter(sh=>sh.core.startsWith(t)||sh.full.startsWith(t));
+        const mine=ctx.shopIdx.filter(sh=>sh.rep===ME && sh.full.includes(t) && !c.includes(sh));
+        if(!c.length || mine.length) c=c.concat(mine);
+        if(!c.length && t.length>=2) c=ctx.shopIdx.filter(sh=>sh.full.includes(t));
+        return c; };
+      for(const t0 of toks){ let t=t0, c=find(t);
+        if(!c.length){ const t2=t0.replace(/(텔레콤|통신|모바일|폰|점|샵|텔|매장)$/,''); if(t2.length>=2 && t2!==t0){ t=t2; c=find(t); } }
+        for(let L=t0.length-1; !c.length && L>=3; L--){ const t3=t0.slice(0,L); const cc=find(t3); if(cc.length){ t=t3; c=cc; } } if(c.length && t.length>=2 && !ctx.colors.some(x=>norm(x)===t)){
+          const others=String(text).toLowerCase().split(/\s+/).map(norm).filter(o=>o!==t && !/^[\d|]+$/.test(o) && !STOP.test(o));
+          const sc=x=>others.filter(o=>o.length>=2 && x.txt.includes(o)).length;
+          const pr=x=>sc(x)*100+(x.rep===ME?10:0)+(x.core.startsWith(t)||x.full.startsWith(t)?1:0);
+          c.sort((a,b)=>pr(b)-pr(a));
+          const top=pr(c[0]); const tied=c.filter(x=>pr(x)===top);
+          hit={sh:c[0],k:t0,tied:tied.length>1,tiedList:tied.slice(0,15).map(x=>x.n),choices:c.length>1?c.slice(0,15).map(x=>x.n):[]}; break; } }
+    }
+    if(hit){ out.shop=hit.sh.n; out.shopChoices=hit.choices||[]; out.shopTied=!!hit.tied; out.shopTiedList=hit.tiedList||[]; q=q.replace(norm(hit.k),' '); out.shopOnly=!F.request&&!/(근처|가까운|주변|인근|근방|가까이)/.test(text); if(/(본점|사무실)/.test(hit.k)) out.hqOnly=/(본점|사무실|성연)/.test(q)&&!/(근처|가까운|주변|인근|근방|가까이|기준)/.test(text); if(out.hqOnly) out.shopOnly=false; }
+  }
+  // 모델 (단어 별칭만 — 숫자만 있는 키는 쓰지 않음)
+  for(let guard=0;guard<4;guard++){ let best=null;
+    for(const m of MODELS) for(const k of m.k){ if(/\D/.test(k) && q.includes(k) && (!best||k.length>best.k.length)) best={m,k}; }
+    if(!best) break; out.models.push(best.m); q=q.replace(best.k,' '); }
+  out.model=out.models[0]||null; out.rep=F.rep||'';
+  if(/(^|[^a-z])np|뉴|신형/.test(q)) { out.np=1; q=q.replace(/np|뉴|신형/g,' '); } else if(/구형/.test(q)) { out.np=-1; q=q.replace('구형',' '); }
+  // 용량 (앞뒤에 다른 숫자가 붙지 않은 128/256/512/1T만)
+  const sm=q.match(/(?<![0-9])(1tb|1t|1테라|128|256|512)(?![0-9])(gb|g|기가)?/);
+  if(sm){ out.storage = /^1[t테]/.test(sm[1])?'1T':sm[1]; q=q.replace(sm[0],' '); }
+  // 숫자만 말한 경우: 모델 코드에 그 숫자가 그대로 들어간 것만
+  out.codeNums=[];
+  q=q.replace(/(?<![a-z0-9])\d{2,}(?![0-9])/g,n=>{ if(n.length>=4||serialMode) out.serials.push(n); else out.codeNums.push(n); return ' '; });
+  q=q.replace(/[a-z0-9]{4,}/g,w=>{ if(/\d/.test(w)&&/[a-z]/.test(w)&&(serialMode||w.length>=5)){ out.serials.push(w); return ' '; } return w; });
+  // 담당
+  if(ctx.staffNames) for(const n of ctx.staffNames){ if(n.length>=2 && q.includes(norm(n))){ out.rep=n; q=q.replace(norm(n),' '); break; } }
+  // 색상
+  for(const [a,b] of COLOR_ALIAS) if(q.includes(a)) q=q.replace(a,b);
+  { const picked=new Set(), labels=[];
+    for(const c of ctx.colors){ const cn=norm(c); if(!COLOR_GENERIC.includes(cn) && q.includes(cn)){ picked.add(c); labels.push(c); q=q.replace(cn,' '); } }
+    let t=q.match(/스카이블루|스카이/); if(t){ ctx.colors.filter(c=>norm(c).includes('스카이')).forEach(c=>picked.add(c)); labels.push('스카이 블루'); q=q.replace(t[0],' '); }
+    for(const g of COLOR_GENERIC){ if(q.includes(g)){ ctx.colors.filter(c=>norm(c).includes(g)).forEach(c=>picked.add(c)); labels.push(g); q=q.replace(g,' '); } }
+    if(picked.size){ out.colors=[...picked]; out.colorLabel=labels.join(' + '); } }
+  // 장소
+  const pl=placeFromText(q); if(pl) out.place=pl.p;
+  if(out.shopOnly && out.shopTied) out.shops=out.shopTiedList.slice();
+  if(out.shops){ out.place=(pl && /(근처|가까운|기준|주변|인근)/.test(text))?pl.p:null; }
+  else if(out.shop && ctx.loc){ const l=ctx.loc(out.shop); if(l) out.place={...l.p,n:shortName(out.shop)}; }
+  return out;
+}
+
+function search(data,prep,pq,opts){
+  opts=opts||{};
+  const BASE2=new Set(); for(const it of data.items){ const m=it.m.match(/^UIP(\d{2})-/); if(m) BASE2.add(m[1]); }
+  const res=[];
+  for(const it of data.items){
+    if(pq.hqOnly && it.kind!=='hq') continue;
+    if(!pq.hqOnly && (pq.noHq||opts.noHq) && it.kind==='hq') continue;
+    if(pq.carOnly && it.kind!=='car') continue;
+    if(pq.noCar && it.kind==='car') continue;
+    if(pq.dpOnly && !/DP/i.test(it.src||'')) continue;
+    if(pq.noDp && /DP/i.test(it.src||'')) continue;
+    if(pq.histOnly && (!it.st||it.st==='정상')) continue;
+    if(pq.noHist && it.st && it.st!=='정상') continue;
+    if(pq.serials && pq.serials.length){ const sl=it.s.toLowerCase(); if(!pq.serials.some(x=>sl.endsWith(x)||(/[a-z]/.test(x)?sl.includes(x):x.length>=6&&sl.includes(x)))) continue; }
+    if(pq.shopOnly && (pq.shops?!pq.shops.includes(it.o):it.o!==pq.shop)) continue;
+    if((pq.models&&pq.models.length)||(pq.codeNums&&pq.codeNums.length)){
+      const okM=(pq.models||[]).some(m=>m.r.test(it.m)) || (pq.codeNums||[]).some(n=>n.length===2&&BASE2.has(n)?it.m.startsWith('UIP'+n+'-'):it.m.includes(n));
+      if(!okM) continue; }
+    else if(pq.model && !pq.model.r.test(it.m)) continue;
+    if(pq.np===1 && !/NP/.test(it.m)) continue;
+    if(pq.np===-1 && /NP/.test(it.m)) continue;
+    if(pq.storage){ const s=storageOf(it.m); if(s!==pq.storage) continue; }
+    if(pq.colors && !pq.colors.includes(it.c)) continue;
+    if(pq.rep && it.rep!==pq.rep && !(it.kind==='hq'&&!pq.noHq&&false)) continue;
+    if(opts.rep && it.rep!==opts.rep && it.kind!=='hq') continue;
+    res.push(it);
+  }
+  // 위치별로 묶기
+  const groups=new Map();
+  for(const it of res){
+    let key,g;
+    if(it.kind==='hq'){ key='@hq'; }
+    else if(it.kind==='car'){ key='@car:'+it.o; }
+    else key=it.o;
+    g=groups.get(key);
+    if(!g){
+      g={key,items:[],kind:it.kind,name:'',short:'',pt:null,area:'',approx:false,shop:null,rep:it.rep};
+      if(it.kind==='hq'){ g.name=g.short='성연 본점 사무실재고'; g.pt=HQ; g.area='영등포 (본점)'; }
+      else if(it.kind==='car'){ g.name=it.o; g.short=it.o.replace(/^\d영업\s*/,''); const c=prep.carLoc[it.rep]; if(c){g.pt=c; g.area='차량 이동 중 · 주 활동지 '+c.n+' (추정)'; g.approx=true;} }
+      else { g.name=it.o; g.short=shortName(it.o); g.shop=data.shops[it.o]||null; const l=prep.loc(it.o); if(l){ g.pt=l.p; g.area=l.p.n+(l.how==='이름'?' (이름으로 추정)':''); g.approx=l.how==='이름'; } }
+      groups.set(key,g);
+    }
+    g.items.push(it);
+  }
+  let list=[...groups.values()];
+  if(pq.regionOnly && pq.place && !pq.shop){
+    const P0=pq.place;
+    list=list.filter(g=>{
+      if(g.kind==='car') return false;
+      const addr = g.kind==='hq' ? '서울 영등포구' : (g.shop&&g.shop.addr)||'';
+      const toks=new Set(String(addr).replace(/[(),]/g,' ').split(/\s+/));
+      if(P0.k) return P0.k.every(x=>toks.has(x)) || (g.pt && (g.pt===P0 || (g.pt.n||'').startsWith(P0.n+' ')));
+      return g.pt && km(P0,g.pt)<=3;
+    });
+  }
+  const oldest=g=>g.items.reduce((m,i)=>i.d&&(!m||i.d<m)?i.d:m,'')||'9999';
+  if(pq.sortOld){ for(const g of list) g.items.sort((a,b)=>(a.d||'9999').localeCompare(b.d||'9999')); }
+  const origin=pq.place;
+  for(const g of list){ g.d = (origin && g.pt)? km(origin,g.pt) : null; }
+  if(pq.sortOld) list.sort((a,b)=>oldest(a).localeCompare(oldest(b)));
+  else if(origin) list.sort((a,b)=>(pq.shop?(b.key===pq.shop)-(a.key===pq.shop):0) || ((a.d??1e9)+(a.kind==='car'?3:0))-((b.d??1e9)+(b.kind==='car'?3:0)) || b.items.length-a.items.length);
+  else list.sort((a,b)=>(a.kind==='hq'?-1:0)-(b.kind==='hq'?-1:0) || b.items.length-a.items.length);
+  // 본점 재고는 항상 위쪽에 고정 (기준 매장이 있으면 그 다음)
+  const hi=list.findIndex(g=>g.kind==='hq');
+  if(hi>0 && !pq.sortOld && !origin){ const [h]=list.splice(hi,1); const to=(pq.shop&&list[0]&&list[0].key===pq.shop)?1:0; list.splice(to,0,h); }
+  let nearby=[];
+  if(origin){ nearby = ADM.filter(p=>p.adm && p.n!=='서울' && p.n!=='인천' && km(origin,p)<=7).sort((a,b)=>km(origin,a)-km(origin,b)).map(p=>p.n.replace(/^(서울|인천) /,'')); }
+  return {total:list.reduce((n,g)=>n+g.items.length,0),groups:list,nearby};
+}
+
+if(typeof module!=='undefined') module.exports={MODELS,PLACES,buildData,prepare,parseQuery,search,modelName,storageOf,placeFromAddress,km,shortName};
+</script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let DATA=null, PREP=null, CTX=null;
+const fit=()=>{const q=$('#q'); q.style.height='auto'; q.style.height=Math.min(q.scrollHeight+4,window.innerHeight*0.4)+'px';};
+$('#q').addEventListener('input',()=>{FORCE=''; fit();});
+$('#q').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){ e.preventDefault(); run(); $('#q').blur(); } });
+$('#clr').addEventListener('click',()=>{ FORCE=''; $('#q').value=''; fit(); welcome(); $('#q').focus(); });
+function toast(m){ const t=$('#toast'); t.textContent=m; t.hidden=false; clearTimeout(toast.h); toast.h=setTimeout(()=>t.hidden=true,2600); }
+function copyText(s){
+  const fb=()=>{ try{ const ta=document.createElement('textarea'); ta.value=s; ta.setAttribute('readonly',''); ta.style.cssText='position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0,s.length); const ok=document.execCommand('copy'); ta.remove(); return ok; }catch(e){ return false; } };
+  const done=ok=>toast(ok?'복사됐어요':'복사가 막혔어요. 주소를 길게 눌러 복사해 주세요');
+  try{ navigator.clipboard.writeText(s).then(()=>done(true),()=>done(fb())); }catch(e){ done(fb()); }
+}
+document.addEventListener('click',e=>{ const b=e.target.closest('[data-copy]'); if(!b) return; copyText(b.dataset.copy); });
+
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const idb={
+  open(){return new Promise((ok,no)=>{try{const r=indexedDB.open('sy-stock',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);}catch(e){no(e)}})},
+  async put(v){try{const db=await this.open();await new Promise((ok,no)=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,'data');t.oncomplete=ok;t.onerror=()=>no(t.error);});}catch(e){}},
+  async get(){return this.getK('data')},
+  async getK(k){try{const db=await this.open();return await new Promise((ok)=>{const t=db.transaction('kv','readonly');const r=t.objectStore('kv').get(k);r.onsuccess=()=>ok(r.result||null);r.onerror=()=>ok(null);});}catch(e){return null}},
+  async putK(k,v){try{const db=await this.open();await new Promise((ok,no)=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=ok;t.onerror=()=>no(t.error);});}catch(e){}}
+};
+
+function setData(d){
+  DATA=d; PREP=prepare(d);
+  CTX={colors:PREP.colors,shopIdx:PREP.shopIdx,loc:PREP.loc,staffNames:Object.keys(d.staff).concat([...new Set(d.items.map(i=>i.rep))]).filter(n=>n&&n!=='사무실보유')};
+  const reps=['사무실보유',...[...new Set(d.items.map(i=>i.rep).filter(r=>r&&r!=='사무실보유'))].sort()];
+  const saved=ls.get('sy-rep')||'';
+  $('#rep').innerHTML='<option value="">전체 담당</option>'+reps.map(r=>`<option value="${esc(r)}"${r===saved?' selected':''}>${esc(r==='사무실보유'?'사무실보유 (본점)':r)}</option>`).join('');
+  const dt=new Date(d.at); const m=String(d.file).match(/(\d{1,2})[-_.](\d{1,2})(?=\D*\.xlsx?$)/)||String(d.file).match(/(\d{2})(\d{2})(?=\D*\.xlsx?$)/);
+  const label=m?`${+m[1]}월 ${+m[2]}일 재고`:`${dt.getMonth()+1}/${dt.getDate()} 업로드`;
+  $('#meta').textContent=`${label} · ${d.items.length.toLocaleString()}대 · 판매점 ${Object.keys(d.shops).length}곳`;
+  $('#rep').classList.toggle('on',!!$('#rep').value);
+  if(d.bookNote) $('#meta').textContent+=' · '+d.bookNote;
+  if(d.invSheet && d.invSheet!=='재고') $('#meta').textContent+=` · 재고는 ‘${d.invSheet}’ 시트에서 읽음`;
+  if(d.items.length && !('src' in d.items[0])) $('#meta').textContent+=' · DP 구분은 파일을 다시 올리면 돼요';
+  $('#upTop').hidden=false; $('#go').disabled=false;
+  if($('#q').value.trim()) run(); else welcome();
+}
+function welcome(){
+  if(!DATA){
+    $('#out').innerHTML=`<div class="empty"><h2>오늘 재고 엑셀을 올려주세요</h2><p>매일 받는 재고 파일(.xls)을 한 번 올리면, 다음부터는 바로 검색할 수 있어요. 새 파일을 받으면 오른쪽 위 ‘파일 교체’로 바꾸면 돼요.</p><label class="up">재고 파일 선택<input type="file" accept=".xls,.xlsx" id="f2"></label></div>`;
+    $('#f2').addEventListener('change',onFile); return;
+  }
+  const hq=DATA.items.filter(i=>i.kind==='hq').length;
+  $('#out').innerHTML=`<div class="sum"><div class="big">${DATA.items.length.toLocaleString()}<small>대</small></div><div class="near">본점 사무실재고 <b>${hq.toLocaleString()}대</b> · 모델 숫자·색상·지역이나 매장명을 입력해 보세요.</div></div>`;
+}
+async function onFile(e){
+  const f=e.target.files&&e.target.files[0]; if(!f) return;
+  $('#meta').textContent='파일 읽는 중…';
+  try{
+    const buf=await f.arrayBuffer();
+    const wb=XLSX.read(buf,{type:'array'});
+    const prevD=await idb.get(); const prevSig=prevD&&prevD.items?new Set(prevD.items.map(i=>i.s)):null;
+    const d=buildData(wb,f.name,prevSig);
+    for(const it of d.items){ delete it.kind; }
+    // 주소록: 파일마다 판매점주소 시트가 깨질 수 있어서 이전 주소록과 합쳐 보관
+    const book=(await idb.getK('shops'))||{}; const fresh=Object.keys(d.shops).length;
+    if(fresh>=50){ Object.assign(book,d.shops); await idb.putK('shops',book); d.shops={...book}; d.bookNote=''; }
+    else { d.shops={...book,...d.shops}; d.bookNote=Object.keys(book).length?'판매점주소 시트가 비어 있어 이전 주소록 사용':'판매점주소가 없어요 · 이전 날짜 파일을 한 번 올려주세요'; }
+    await idb.put(d); setData(d);
+    cloudSave(d).then(ok=>{ if(ok) toast('온라인에도 저장했어요 · 다음에 열면 바로 불러와요'); });
+  }catch(err){
+    $('#meta').textContent='파일을 읽지 못했어요';
+    $('#out').innerHTML=`<div class="note">${esc(err.message||err)} 재고 시트에 모델명·색상·일련번호·담당·출고처 열이 있는지 확인해 주세요.</div>`;
+  }
+  e.target.value='';
+}
+$('#f1').addEventListener('change',onFile);
+let NOHQ=ls.get('sy-nohq')==='1';
+const hqBtn=()=>{ const b=$('#hqT'); b.textContent=NOHQ?'본점 재고 숨김':'본점 재고 포함'; b.classList.toggle('off',NOHQ); b.setAttribute('aria-pressed',String(!NOHQ)); };
+hqBtn();
+$('#hqT').addEventListener('click',()=>{ NOHQ=!NOHQ; ls.set('sy-nohq',NOHQ?'1':'0'); hqBtn(); if($('#q').value.trim()&&DATA) run(); });
+$('#rep').addEventListener('change',()=>{ls.set('sy-rep',$('#rep').value); $('#rep').classList.toggle('on',!!$('#rep').value); if($('#q').value.trim()) run();});
+$('#frm').addEventListener('submit',e=>{e.preventDefault(); run(); $('#q').blur();});
+
+function distLabel(d){ if(d==null) return ''; if(d<1.5) return '같은 동네'; if(d<4) return `약 ${d.toFixed(1)}km · 바로 근처`; if(d<8) return `약 ${Math.round(d)}km · 근방`; if(d<15) return `약 ${Math.round(d)}km`; return `약 ${Math.round(d)}km · 멀어요`; }
+function fmtDate(s){ const m=String(s).match(/(\d{4})-(\d{2})-(\d{2})/); if(!m) return ''; const days=Math.floor((Date.now()-new Date(+m[1],+m[2]-1,+m[3]))/864e5); return `${+m[2]}/${+m[3]} 출고 <span class="ago">(${days}일)</span>`; }
+
+function run(){
+  if(!DATA) return;
+  const text=$('#q').value.trim(); if(!text){ welcome(); return; }
+  let pq=parseQuery(text,CTX);
+  if(FORCE && pq.shopChoices.includes(FORCE)){ pq.shop=FORCE; pq.shops=null; const l=PREP.loc(FORCE); pq.place=l?{...l.p,n:shortName(FORCE)}:pq.place; } const opt={rep:$('#rep').value,noHq:NOHQ};
+  let r=search(DATA,PREP,pq,opt), note='';
+  if(!pq.model && !pq.codeNums.length && !pq.colors && !pq.storage && !pq.shopOnly && !pq.hqOnly && !pq.histOnly && !pq.dpOnly && !pq.carOnly && !pq.serials.length && !pq.rep && !pq.place && !pq.shop){ note='모델을 알아듣지 못했어요. 176, 948처럼 모델명 숫자나 폴드8, 아이폰17 프로처럼 입력해 주세요.'; }
+  if(r.total===0 && pq.hqOnly){ const p2={...pq,hqOnly:false}; const r2=search(DATA,PREP,p2,opt); if(r2.total){ note='본점에는 해당 재고가 없어서 가까운 재고를 보여드려요.'; r=r2; pq=p2; } }
+  if(r.total===0 && pq.shopOnly){ const p2={...pq,shopOnly:false}; const r2=search(DATA,PREP,p2,opt); if(r2.total){ note=`${shortName(pq.shop)}에는 해당 재고가 없어서 가까운 재고를 보여드려요.`; r=r2; pq=p2; } }
+  // 담당 필터(화면 설정)만 자동으로 풀고, 용량·색상은 바꾸지 않음
+  if(r.total===0 && opt.rep){ const o2={...opt,rep:''}; const r2=search(DATA,PREP,pq,o2); if(r2.total){ note=`담당 필터(${opt.rep})에는 이 재고가 없어서 전체 담당으로 보여드려요.`; r=r2; r.relaxedOpt=o2; } }
+  if(r.total===0 && pq.shop && !pq.shopOnly){} 
+  SEL.clear(); LAST={pq,r,note,opt}; render(pq,r,note,opt);
+}
+let LAST=null; const SEL=new Set(); let FORCE='';
+let DBP=null;
+const getDb=()=>{ if(!DBP) DBP=(async()=>{ for(let i=0;i<20 && !(window.claude&&window.claude.use);i++) await new Promise(r=>setTimeout(r,250));
+    if(!(window.claude&&window.claude.use)) return null;
+    return await Promise.race([window.claude.use('db').catch(()=>null), new Promise(r=>setTimeout(()=>r(null),10000))]); })().then(db=>{ if(!db) DBP=null; return db; });
+  return DBP; };
+
+/* ===== 온라인 저장 (Claude 계정의 이 앱 전용 개인 저장소) ===== */
+const F8=['m','c','st','rep','o','src'];
+function encodeData(d){
+  const tabs={}; F8.forEach(f=>tabs[f]=[]); const idx={}; F8.forEach(f=>idx[f]=new Map());
+  const id=(f,v)=>{ v=v||''; let i=idx[f].get(v); if(i===undefined){ i=tabs[f].length; tabs[f].push(v); idx[f].set(v,i);} return i; };
+  const rows=d.items.map(it=>[id('m',it.m),id('c',it.c),id('st',it.st),id('rep',it.rep),id('o',it.o),id('src',it.src),it.s,it.d||'']);
+  const inv=[]; for(let i=0;i<rows.length;i+=4000) inv.push(rows.slice(i,i+4000));
+  const names=Object.keys(d.shops||{}); const book=[]; for(let i=0;i<names.length;i+=400){ const o={}; names.slice(i,i+400).forEach(n=>o[n]=d.shops[n]); book.push(o); }
+  return {meta:{v:1,file:d.file||'',at:d.at||Date.now(),invSheet:d.invSheet||'',bookNote:d.bookNote||'',staff:d.staff||{},tabs,ni:inv.length,nb:book.length},inv,book};
+}
+function decodeData(meta,inv,book){
+  const T=meta.tabs; const items=[];
+  for(const ch of inv) for(const r of ch) items.push({m:T.m[r[0]],c:T.c[r[1]],st:T.st[r[2]],rep:T.rep[r[3]],o:T.o[r[4]],src:T.src[r[5]],s:r[6],d:r[7]});
+  const shops={}; for(const b of book) Object.assign(shops,b);
+  return {file:meta.file,at:meta.at,items,shops,staff:meta.staff||{},invSheet:meta.invSheet||'',bookNote:meta.bookNote||''};
+}
+let CLOUDP=null;
+async function cloudBase(){
+  if(!CLOUDP) CLOUDP=(async()=>{ const db=await getDb(); if(!db) return null;
+    let u=null; try{ u=await Promise.race([window.claude.use('user'),new Promise(r=>setTimeout(()=>r(null),8000))]); }catch(e){}
+    const uid=u&&u.id?await u.id().catch(()=>null):null; if(!uid) return null;
+    return {db,base:'data/users/'+uid}; })().then(x=>{ if(!x) CLOUDP=null; return x; });
+  return CLOUDP;
+}
+async function cloudSave(d){
+  try{ const c=await cloudBase(); if(!c) return false;
+    const e=encodeData(d);
+    for(let i=0;i<e.inv.length;i++) await c.db.doc(c.base+'/inv-'+i).set({rows:e.inv[i]});
+    for(let i=0;i<e.book.length;i++) await c.db.doc(c.base+'/book-'+i).set({shops:e.book[i]});
+    await c.db.doc(c.base+'/meta').set(e.meta);
+    return true;
+  }catch(err){ return false; }
+}
+async function cloudLoad(){
+  try{ const c=await cloudBase(); if(!c) return null;
+    const ms=await c.db.doc(c.base+'/meta').get(); if(!ms.exists) return null; const meta=ms.data();
+    const inv=[],book=[];
+    for(let i=0;i<meta.ni;i++){ const s=await c.db.doc(c.base+'/inv-'+i).get(); if(!s.exists) return null; inv.push(s.data().rows); }
+    for(let i=0;i<meta.nb;i++){ const s=await c.db.doc(c.base+'/book-'+i).get(); if(s.exists) book.push(s.data().shops); }
+    return decodeData(meta,inv,book);
+  }catch(err){ return null; }
+}
+function snap(){
+  if(!LAST) return null; const {pq,r}=LAST;
+  const view=SEL.size?[...SEL]:[];
+  return {q:pq.raw, at:new Date().toISOString(), file:DATA&&DATA.file||'', total:r.total, note:LAST.note||'',
+    parsed:{model:pq.model?pq.model.n:'',codeNums:pq.codeNums||[],storage:pq.storage||'',color:pq.colorLabel||'',place:pq.place?pq.place.n:'',shop:pq.shop?shortName(pq.shop):'',shopOnly:!!pq.shopOnly,hqOnly:!!pq.hqOnly,np:pq.np||0,rep:pq.rep||LAST.opt.rep||'',choices:(pq.shopChoices||[]).map(shortName),force:FORCE?shortName(FORCE):'',pickedCodes:view},
+    top:r.groups.slice(0,5).map(g=>g.short+' '+g.items.length+'대')};
+}
+$('#out').addEventListener('click',e=>{ if(!e.target.closest('#weird')) return; const s=snap(); if(!s) return;
+  $('#sh-q').textContent='검색: '+s.q; $('#rx').value=''; $('#sh-s').textContent=''; $('#sheet').hidden=false; setTimeout(()=>$('#rx').focus(),50); });
+$('#sh-x').addEventListener('click',()=>{ $('#sheet').hidden=true; });
+$('#sheet').addEventListener('click',e=>{ if(e.target.id==='sheet') $('#sheet').hidden=true; });
+$('#sh-ok').addEventListener('click',async()=>{
+  const s=snap(); if(!s) return; s.expected=$('#rx').value.trim().slice(0,500);
+  $('#sh-ok').disabled=true; $('#sh-s').textContent='저장 중…';
+  let ok=false; const db=await getDb();
+  if(db){ try{ await db.doc('reports/'+Date.now()+'-'+Math.random().toString(36).slice(2,6)).set(s); ok=true; }catch(e){} }
+  if(!ok){ try{ const a=JSON.parse(ls.get('sy-reports')||'[]'); a.push(s); ls.set('sy-reports',JSON.stringify(a.slice(-200))); }catch(e){} }
+  $('#sh-ok').disabled=false; $('#sheet').hidden=true;
+  toast(ok?'저장했어요. 나중에 Claude에게 “모인 거 고쳐줘”라고 하세요':'온라인 저장이 안 돼서 이 폰에만 저장했어요');
+});
+
+function render(pq,r0,note,opt){
+  const used=r0.relaxed||pq;
+  const codes=[...new Set(r0.groups.flatMap(g=>g.items.map(i=>i.m)))].sort();
+  let r=r0;
+  if(SEL.size){ const gs=r0.groups.map(g=>({...g,items:g.items.filter(i=>SEL.has(i.m))})).filter(g=>g.items.length); r={...r0,groups:gs,total:gs.reduce((s,g)=>s+g.items.length,0)}; }
+  const tags=[];
+    if(!(pq.model||pq.codeNums.length)) tags.push(`<span class="tag off">모델 전체</span>`);
+  if(pq.np===1) tags.push('<span class="tag">뉴(NP)</span>');
+  if(pq.storage) tags.push(`<span class="tag${used.storage?'':' off'}">${pq.storage==='1T'?'1TB':pq.storage+'GB'}</span>`);
+  if(pq.colorLabel) tags.push(`<span class="tag${used.colors?'':' off'}">${esc(pq.colorLabel)}</span>`);
+  if(pq.rep||opt.rep) tags.push(`<span class="tag${(r0.relaxedOpt&&!r0.relaxedOpt.rep&&!pq.rep)?' off':''}">담당 ${esc(pq.rep||opt.rep)}</span>`);
+  if(pq.shop && !pq.shops) tags.push(`<span class="tag">${pq.shopOnly?'매장 보유 재고':'기준 매장'} ${esc(shortName(pq.shop))}</span>`);
+  if(pq.shops) tags.push(`<span class="tag">매장 ${pq.shops.length}곳 합계</span>`);
+  if(!pq.shopOnly) tags.push(pq.place?`<span class="tag">${esc(pq.place.n)} 기준</span>`:(pq.sortOld?'':`<span class="tag off">지역 없음 · 본점·수량 순</span>`));
+  const near=!pq.shopOnly&&pq.place&&r.nearby.length?`<div class="near">근방 지역: <b>${r.nearby.slice(0,8).map(esc).join(' · ')}</b></div>`:'';
+  const ctags=codes.length>1?`<div class="ctags"><span class="ch-lb">모델</span>${codes.map(c=>`<button type="button" class="ctag${SEL.has(c)?' on':''}" data-code="${esc(c)}">${esc(c)}</button>`).join('')}${SEL.size?'<button type="button" class="ctag reset" data-code="">전체 보기</button>':''}</div>`:(codes.length===1?`<div class="ctags"><span class="ctag on">${esc(codes[0])}</span></div>`:'');
+  if(pq.hqOnly) tags.unshift('<span class="tag">본점 재고만</span>');
+  const FL=[[pq.dpOnly,'DP만'],[pq.noDp,'DP 제외'],[pq.request,'요청 · 매장 재고 + 근처'],[pq.histOnly,'이력만'],[pq.noHist,'이력 제외'],[pq.noHq||(opt.noHq&&!pq.hqOnly),'본점 제외'],[pq.carOnly,'차량재고만'],[pq.noCar,'차량재고 제외'],[pq.sortOld,'출고 오래된 순'],[pq.regionOnly&&pq.place&&!pq.shop,(pq.place?pq.place.n:'')+' 안에서만'],[pq.serials.length,'일련번호 '+pq.serials.join(', ').toUpperCase()]];
+  FL.forEach(([on,l])=>{ if(on) tags.push(`<span class="tag">${esc(l)}</span>`); });
+  const stags=pq.shopChoices.length>1?`<div class="ctags"><span class="ch-lb">${pq.shops?'매장 고르기':'다른 매장'}</span>${pq.shopChoices.map(n=>`<button type="button" class="ctag${(!pq.shops&&pq.shop===n)?' on':''}" data-shop="${esc(n)}">${esc(shortName(n))}</button>`).join('')}${(pq.shopOnly&&!pq.shops)?'<button type="button" class="ctag reset" data-shop="">모두 보기</button>':''}</div>`:'';
+  let h=`<div class="sum">${stags}${ctags}<div class="tags">${tags.join('')}</div><div class="big">${r.total.toLocaleString()}<small>대</small> <small style="font-size:16px;color:var(--mute)">${r.groups.length}곳</small></div>${near}</div>`;
+  if(pq.shop && !pq.place) note=(note?note+' ':'')+'기준 매장의 위치를 몰라서 거리순 정렬을 못 했어요.';
+  if(note) h+=`<div class="note">${esc(note)}</div>`;
+  if(!r.total){ { const alt=[]; if(pq.storage) alt.push(['storage',`${pq.storage==='1T'?'1TB':pq.storage+'GB'} 빼고 보기`]); if(pq.colors) alt.push(['colors',`${pq.colorLabel} 빼고 보기`]); if(pq.histOnly||pq.dpOnly||pq.carOnly) alt.push(['flags','조건 빼고 보기']);
+    h+=`<div class="empty"><h2>조건에 맞는 재고가 없어요</h2><p>${esc([pq.codeNums.join(' '),pq.model?pq.model.n:'',pq.storage?(pq.storage==='1T'?'1TB':pq.storage+'GB'):'',pq.colorLabel].filter(Boolean).join(' · '))} 재고가 지금 파일에는 없어요.</p>${alt.map(([k,l])=>`<button type="button" class="ctag" data-relax="${k}" style="margin:4px">${esc(l)}</button>`).join('')}</div>`; } h+='<button type="button" class="weird" id="weird">결과가 이상해요</button>'; $('#out').innerHTML=h; return; }
+  const LIMIT=40;
+  h+='<div class="list">'+r.groups.slice(0,LIMIT).map((g,i)=>card(g,i)).join('')+'</div>';
+  if(r.groups.length>LIMIT) h+=`<p class="hint" style="text-align:center">가까운 ${LIMIT}곳만 보여드려요. 지역이나 색상을 더 붙이면 좁혀져요.</p>`;
+  h+='<button type="button" class="weird" id="weird">결과가 이상해요</button>';
+  $('#out').innerHTML=h;
+}
+function telA(n){ const d=String(n).replace(/[^0-9+]/g,''); return `<a class="tel" href="tel:${esc(d)}" data-n="${esc(n)}">${esc(n)}</a>`; }
+function card(g,i){
+  const sh=g.shop; const staffTel=DATA.staff[g.rep]||'';
+  const dl=distLabel(g.d)+(g.d!=null&&g.approx?' (추정)':'');
+  const sub = g.kind==='shop' && g.name!==g.short ? `<small>${esc(g.name)}</small>`:'';
+  let info='';
+  if(g.kind!=='hq' && g.rep && g.rep!=='사무실보유') info+=`<div><span class="k">담당</span>${esc(g.rep)} ${staffTel?telA(staffTel):''}</div>`;
+  if(sh){
+    const tels=[...new Set([sh.tel,sh.hp].filter(Boolean))].map(telA).join(' · ');
+    if(tels) info+=`<div><span class="k">매장</span>${tels}</div>`;
+    if(sh.addr){ const ct=[g.short,sh.addr,...new Set([sh.tel,sh.hp].filter(Boolean))].join('\n');
+      info+=`<div><span class="k">주소</span>${esc(sh.addr)} <a href="https://map.naver.com/p/search/${encodeURIComponent(sh.addr)}">지도</a><button type="button" class="cp" data-copy="${esc(ct)}">복사</button></div>`; }
+  }
+  if(g.kind==='hq') info+=`<div><span class="k">위치</span>성연 본점 (영등포)</div>`;
+  if(g.kind==='car') info+=`<div><span class="k">확인</span>차량재고라 위치는 담당자에게 확인하세요</div>`;
+  const units=g.items.map((it,j)=>{ const h=it.st&&it.st!=='정상'; return `<span class="u${h?' warn':''}"${j>=8?' data-x hidden':''}>${h?`<span class="hist">${esc(it.st)}</span>`:''}${/DP/i.test(it.src||'')?'<span class="dp">DP</span>':''}<b>${esc(it.m)}</b> · ${esc(it.c)} <span class="sn">${esc(it.s)}</span>${fmtDate(it.d)?` · ${fmtDate(it.d)}`:''}</span>`; }).join('');
+  const hc=g.items.filter(it=>it.st&&it.st!=='정상').length;
+  const more=g.items.length>8?`<button type="button" class="more" data-more>${g.items.length-8}대 더 보기</button>`:'';
+  return `<div class="card${g.kind==='hq'?' hq':''}"><div class="ch"><span class="rk">${i+1}</span><div class="nm">${esc(g.short)}${sub}</div><div class="cnt">${g.items.length}<small>대</small>${hc?`<span class="hist big">이력 ${hc}</span>`:''}</div></div>
+  <div class="where"><span>${esc(g.area||'위치 정보 없음')}</span>${dl?`<span class="dist${g.d>=15?' far':''}">${esc(dl)}</span>`:''}</div>
+  <div class="info">${info}</div><div class="units">${units}</div>${more}</div>`;
+}
+$('#out').addEventListener('click',e=>{const rx=e.target.closest('[data-relax]'); if(rx&&LAST){ const k=rx.dataset.relax; const p2={...LAST.pq}; let msg='';
+    if(k==='storage'){ msg=`${p2.storage==='1T'?'1TB':p2.storage+'GB'} 재고가 없어서 다른 용량을 보여드려요.`; p2.storage=''; }
+    if(k==='colors'){ msg=`${p2.colorLabel} 재고가 없어서 다른 색상을 보여드려요.`; p2.colors=null; }
+    if(k==='flags'){ msg='이력·DP·차량 조건을 빼고 보여드려요.'; p2.histOnly=p2.dpOnly=p2.carOnly=false; }
+    let r2=search(DATA,PREP,p2,LAST.opt);
+    if(!r2.total && (p2.shopOnly||p2.hqOnly)){ p2.shopOnly=false; p2.hqOnly=false; r2=search(DATA,PREP,p2,LAST.opt); msg+=' 그 매장에는 없어서 가까운 재고예요.'; }
+    r2.relaxed=p2; SEL.clear(); LAST={pq:LAST.pq,r:r2,note:msg,opt:LAST.opt}; render(LAST.pq,r2,msg,LAST.opt); return; }
+  const sb=e.target.closest('[data-shop]'); if(sb){ FORCE=sb.dataset.shop; run(); return; }
+  const c=e.target.closest('[data-code]'); if(c&&LAST){ const v=c.dataset.code; if(!v) SEL.clear(); else if(SEL.has(v)) SEL.delete(v); else SEL.add(v); render(LAST.pq,LAST.r,LAST.note,LAST.opt); return; }
+  const b=e.target.closest('[data-more]'); if(!b)return; b.closest('.card').querySelectorAll('[data-x]').forEach(x=>x.hidden=false); b.remove();});
+
+(async()=>{ try{ const a=JSON.parse(ls.get('sy-reports')||'[]'); if(a.length){ const db=await getDb(); if(db){ for(const s of a){ await db.doc('reports/'+Date.parse(s.at)+'-'+Math.random().toString(36).slice(2,6)).set(s); } ls.set('sy-reports','[]'); } } }catch(e){} })();
+(async()=>{ const d=await idb.get(); if(d&&d.items&&d.items.length) setData(d); else { welcome(); $('#meta').textContent='저장된 재고 확인 중…'; }
+  const c=await cloudLoad();
+  if(c && c.items.length && (!d || !d.items || (c.at||0)>(d.at||0))){ await idb.put(c); if(Object.keys(c.shops).length>=50) await idb.putK('shops',c.shops); setData(c); toast('저장된 재고를 불러왔어요'); }
+  else if(!d || !d.items || !d.items.length){ $('#meta').textContent='재고 파일을 올려주세요'; }
+})();
+}
+</script>
+</body>
+</html>
